@@ -99,6 +99,11 @@ def generate_signals(
                 position = 0
                 entry_price = None
                 signal = -1
+                
+                
+                positions.append(position)
+                signals.append(signal)
+                continue
 
         # Check exit condition
         if position == 1 and z_score >= exit_threshold:
@@ -219,9 +224,92 @@ def calculate_performance(results, initial_capital=100_000):
     return pd.Series(metrics)
 
     
+def compare_portfolios(signal_data, backtest_data, initial_capital=100_000):
+
+    # SPY daily returns
+    spy_returns = signal_data["Adj Close"].pct_change().fillna(0)
+
+    # MRTS strategy returns
+    mrts_returns = backtest_data["Portfolio_Return"]
+
+    # 100% SPY buy and hold
+    buy_hold_returns = spy_returns
+
+    # 25% SPY + 75% cash
+    passive_returns = spy_returns * 0.25
+
+    # Create benchmark results DataFrames
+    spy_results = pd.DataFrame({
+        "Portfolio_Return": buy_hold_returns
+    })
+    spy_results["Portfolio_Value"] = (
+        initial_capital * (1 + spy_results["Portfolio_Return"]).cumprod()
+    )
+
+    passive_results = pd.DataFrame({
+        "Portfolio_Return": passive_returns
+    })
+    passive_results["Portfolio_Value"] = (
+        initial_capital * (1 + passive_results["Portfolio_Return"]).cumprod()
+    )
+
+    # Calculate performance for each portfolio
+    comparison = pd.DataFrame({
+        "MRTS": calculate_performance(backtest_data, initial_capital),
+        "SPY Buy & Hold": calculate_performance(spy_results, initial_capital),
+        "Passive 25% SPY": calculate_performance(passive_results, initial_capital)
+    })
+
+    return comparison
 
 
 #visualization
+
+def plot_portfolio_comparison(signal_data, backtest_data, initial_capital=100_000):
+
+    # Daily SPY returns
+    spy_returns = signal_data["Adj Close"].pct_change().fillna(0)
+
+    # MRTS equity
+    mrts_equity = backtest_data["Portfolio_Value"]
+
+    # 100% SPY buy and hold
+    spy_equity = initial_capital * (1 + spy_returns).cumprod()
+
+    # 25% SPY + 75% cash
+    passive_equity = initial_capital * (1 + spy_returns * 0.25).cumprod()
+
+    # Plot all three portfolios
+    plt.figure(figsize=(12, 6))
+
+    plt.plot(
+        mrts_equity.index,
+        mrts_equity,
+        label="MRTS Strategy"
+    )
+
+    plt.plot(
+        spy_equity.index,
+        spy_equity,
+        label="SPY Buy & Hold",
+        alpha=0.8
+    )
+
+    plt.plot(
+        passive_equity.index,
+        passive_equity,
+        label="Passive 25% SPY",
+        alpha=0.8
+    )
+
+    plt.title("Portfolio Performance Comparison")
+    plt.xlabel("Date")
+    plt.ylabel("Portfolio Value ($)")
+    plt.legend()
+    plt.grid(True)
+
+    plt.tight_layout()
+    plt.show()
 
 def plot_equity_curve(
     results,
@@ -344,31 +432,63 @@ def plot_trading_signals(signal_data, ticker):
     plt.tight_layout()
     plt.show()
 
-data = load_data(ticker_symbol, start_date, end_date)
+def main():
 
-market_data = calculate_indicators(data, lookback=20)
+    data = load_data(ticker_symbol, start_date, end_date)
 
-signal_data =  generate_signals(
-    market_data,
-    entry_threshold=-2.0,
-    exit_threshold=0.0,
-    stop_loss=0.05
-)
+    market_data = calculate_indicators(data, lookback=20)
 
-backtest_data = run_backtest(
-    signal_data,
-    initial_capital=100_000,
-    position_size=0.25,
-    transaction_cost=0.001 )
+    signal_data = generate_signals(
+        market_data,
+        entry_threshold=-2.0,
+        exit_threshold=0.0,
+        stop_loss=0.05
+    )
 
-performance_data = calculate_performance(backtest_data, initial_capital=100_000)
+    backtest_data = run_backtest(
+        signal_data,
+        initial_capital=100_000,
+        position_size=0.25,
+        transaction_cost=0.001
+    )
 
-equitycurve = plot_equity_curve(
-    backtest_data,
-    signal_data,
-    benchmark=ticker_symbol,
-    initial_capital=100_000
-)
-drawdown= plot_drawdown(backtest_data)
-trading_signal = plot_trading_signals(signal_data, ticker_symbol)
-print(performance_data)
+    # Individual MRTS performance
+    performance_data = calculate_performance(backtest_data)
+
+    # Portfolio comparison
+    comparison = compare_portfolios(signal_data, backtest_data)
+
+
+    # VISUALIZATIONS
+
+    equitycurve = plot_equity_curve(
+        backtest_data,
+        signal_data,
+        benchmark=ticker_symbol,
+        initial_capital=100_000
+    )
+
+    drawdown = plot_drawdown(backtest_data)
+
+    trading_signal = plot_trading_signals(
+        signal_data,
+        ticker_symbol
+    )
+
+    portfolio_comparison = plot_portfolio_comparison(
+        signal_data,
+        backtest_data,
+        initial_capital=100_000
+    )
+    plt.show()
+    # Print results
+    print("\nMRTS PERFORMANCE")
+    print(performance_data)
+
+    print("\nPORTFOLIO PERFORMANCE COMPARISON")
+    print(comparison.round(4))
+    
+
+
+if __name__ == "__main__":
+    main()
