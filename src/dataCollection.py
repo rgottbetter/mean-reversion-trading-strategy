@@ -4,6 +4,7 @@ from datetime import datetime
 
 start_date = datetime(2024, 11, 1)
 end_date = datetime(2024, 12, 1)
+ticker_symbol = 'AAPL'
 
 def load_data(ticker_symbol, start_date, end_date):
 
@@ -24,3 +25,5 @@ def load_data(ticker_symbol, start_date, end_date):
 
     return data
 
+data = load_data(ticker_symbol, start_date, end_date)
+print(data)
